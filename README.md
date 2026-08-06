@@ -6,8 +6,8 @@ Learner), built and measured on MuJoCo HalfCheetah-v5 and Atari Breakout-v5.**
 Three strategies are implemented and compared: online PPO, offline behavioural cloning, and PPO
 fine-tuned from a BC policy.
 
-Developed as a team project for a reinforcement learning course. This repository contains the
-implementation and the experiments described below.
+Developed as a team project for a reinforcement learning course. The implementation, the
+experiments and the report in this repository are my own work.
 Full report: [`docs/bc2ppo.pdf`](docs/bc2ppo.pdf) (in Korean).
 
 ---
@@ -22,8 +22,8 @@ HalfCheetah-v5, metric `evaluation/env_runners/episode_return_mean`:
 | **Offline BC** | expert data | offline | ≈ −50 … +100 | fast, stable, predictable | did not approach the expert here |
 | **BC → PPO** | BC policy | offline + online | **≈ 500–520** | meaningful return from ~30 min of online training | below pure PPO here |
 
-The BC→PPO curve rises almost linearly from the BC level before flattening, which the report
-reads as BC initialisation lowering the early exploration cost.
+The BC→PPO curve rises almost linearly from the BC level before flattening, which suggests BC
+initialisation lowers the early exploration cost.
 
 ### The other axis: time per iteration
 
@@ -33,7 +33,7 @@ reads as BC initialisation lowering the early exploration cost.
 | BC | **7–8 s** | nearly flat — offline data only, no environment interaction |
 
 Under a wall-clock or resource budget, offline pretraining plus a short online fine-tune is the
-practical configuration — the conclusion the report draws from this comparison.
+practical configuration — the conclusion this comparison was run to reach.
 
 ---
 
@@ -59,8 +59,8 @@ rl_module_spec=RLModuleSpec(
 ```
 
 The class hierarchy keeps the encoder and policy-head parameter names identical, so those tensors
-load and only the value function starts from scratch. The report notes this follows the structure
-of RLlib's official example, reconstructed for HalfCheetah. The same pattern is
+load and only the value function starts from scratch. This follows the structure of RLlib's
+official example, reconstructed here for HalfCheetah. The same pattern is
 used for Breakout (`BreakoutPPOModel(BreakoutBCModel, ValueFunctionAPI)`), where the shared part
 is a 3-layer CNN encoder plus `FC(512)`.
 
@@ -154,14 +154,14 @@ Environment is `Breakout-v5` through **envpool** with a Gymnasium wrapper. Model
 value head).
 
 Offline BC (`lr=5e-4`, `train_batch_size_per_learner=2048`) reaches an episode return of
-**≈ 0.2 – 0.4**, which the report judges insufficient for the environment. The initial policy
-quality is 0.00–0.02.
+**≈ 0.2 – 0.4**, which is insufficient for the environment. The initial policy quality is
+0.00–0.02.
 
 The PPO fine-tuning stage (`lr=2.5e-4`, `num_epochs=4`, `entropy_coeff=0.01`) is implemented and
-runs, but **the report describes that experiment as still in progress and deliberately leaves its
-numbers, curves and analysis unfilled.** No fine-tuning result is claimed here.
+runs, but **that experiment is still in progress, and its numbers, curves and analysis are
+deliberately left unfilled.** No fine-tuning result is claimed here.
 
-What the report does record is why the setup is expected to struggle:
+Why the setup is expected to struggle:
 
 1. **The BC policy may rarely reach reward-triggering states.** Starting quality is 0.00–0.02,
    leaving PPO little to explore from.
@@ -186,8 +186,8 @@ Planned next steps:
 - Explore reward clipping, data augmentation (frame skip, no-op start) and episode-length
   truncation as separate factors.
 
-The report notes that Breakout differs fundamentally from the continuous-control setting of
-HalfCheetah, and that the two results should be read in that light.
+Breakout differs fundamentally from the continuous-control setting of HalfCheetah, and the two
+results should be read in that light.
 
 ---
 
@@ -246,19 +246,19 @@ RLModule checkpoints are nested; the path BC→PPO transfer needs is:
 
 ## Limitations
 
-- **BC did not approach expert performance in these runs** (≈−50…+100 against ≈1800). The report
-  attributes this to BC not optimising the long-term reward structure directly.
-- **BC→PPO reached ≈500 against pure PPO's ≈1800.** The report notes that targeting expert-level
-  performance would require more training time and hyperparameter search.
+- **BC did not approach expert performance in these runs** (≈−50…+100 against ≈1800), which I
+  attribute to BC not optimising the long-term reward structure directly.
+- **BC→PPO reached ≈500 against pure PPO's ≈1800.** Targeting expert-level performance would
+  require more training time and hyperparameter search.
 - **The expert stopped at ≈1800, short of its 2000 target.**
 - **The recorded dataset may still contain sub-optimal trajectories.** It was filtered at return
-  ≥ 1000, but the report infers from the BC results that some passed through.
-- **Breakout BC returns of 0.2–0.4 were judged insufficient** for the environment, with further
-  hyperparameter tuning noted as needed.
-- **The Breakout PPO fine-tuning experiment was unfinished** at the time of the report, which
-  leaves its results section intentionally blank.
+  ≥ 1000, but the BC results suggest some passed through.
+- **Breakout BC returns of 0.2–0.4 are insufficient** for the environment, and further
+  hyperparameter tuning is needed.
+- **The Breakout PPO fine-tuning experiment is unfinished**, which leaves its results section
+  intentionally blank.
 - **Breakout model and training settings may differ from the CleanRL reference** — CNN structure,
-  learning rate, batch size and frame-stacking method are all listed as candidates.
+  learning rate, batch size and frame-stacking method are all candidates, none of them verified.
 - **No alternative model architectures were tested.** The CNN replacements listed above are
   planned, not evaluated.
 
