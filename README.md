@@ -153,14 +153,15 @@ Environment is `Breakout-v5` through **envpool** with a Gymnasium wrapper. Model
 `BreakoutBCModel` (Conv 32→64→64, `FC(512)`, policy head) and `BreakoutPPOModel` (same encoder +
 value head).
 
-| Stage | Return |
-|---|---:|
-| Offline BC (`lr=5e-4`, `train_batch_size_per_learner=2048`) | ≈ 0.2 – 0.45, best ≈ **0.47**, 2.0–3.5 s/iter |
-| BC → PPO fine-tune (`lr=2.5e-4`, `num_epochs=4`, `entropy_coeff=0.01`) | best ≈ **0.09**, with segments that decline |
+Offline BC (`lr=5e-4`, `train_batch_size_per_learner=2048`) reaches an episode return of
+**≈ 0.2 – 0.4**, which the report judges insufficient for the environment. The initial policy
+quality is 0.00–0.02.
 
-**Fine-tuning did not transfer here the way it did on HalfCheetah.** The conversion pipeline and
-the envpool/RLModule structure are in place; the learning setup has not been resolved.
-Possible causes listed in the report:
+The PPO fine-tuning stage (`lr=2.5e-4`, `num_epochs=4`, `entropy_coeff=0.01`) is implemented and
+runs, but **the report describes that experiment as still in progress and deliberately leaves its
+numbers, curves and analysis unfilled.** No fine-tuning result is claimed here.
+
+What the report does record is why the setup is expected to struggle:
 
 1. **The BC policy may rarely reach reward-triggering states.** Starting quality is 0.00–0.02,
    leaving PPO little to explore from.
@@ -254,6 +255,8 @@ RLModule checkpoints are nested; the path BC→PPO transfer needs is:
   ≥ 1000, but the report infers from the BC results that some passed through.
 - **Breakout BC returns of 0.2–0.4 were judged insufficient** for the environment, with further
   hyperparameter tuning noted as needed.
+- **The Breakout PPO fine-tuning experiment was unfinished** at the time of the report, which
+  leaves its results section intentionally blank.
 - **Breakout model and training settings may differ from the CleanRL reference** — CNN structure,
   learning rate, batch size and frame-stacking method are all listed as candidates.
 - **No alternative model architectures were tested.** The CNN replacements listed above are
