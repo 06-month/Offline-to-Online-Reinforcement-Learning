@@ -1,335 +1,293 @@
-# 강화학습 BC→PPO 파이프라인
-
-RLlib을 사용한 Behavioral Cloning(BC)과 PPO(Proximal Policy Optimization) 파인튜닝 파이프라인 구현 프로젝트입니다.
-
-## 📋 프로젝트 개요
-
-이 프로젝트는 두 가지 환경에서 BC→PPO 학습 파이프라인을 구현합니다:
-
-1. **Atari Breakout**: Minari 데이터셋을 활용한 오프라인 BC 학습 후 PPO 파인튜닝
-2. **HalfCheetah-v5**: Expert 정책 생성 → 데이터 수집 → BC 학습 → PPO 파인튜닝
-
-### 주요 특징
-
-- ✅ RLlib의 최신 API 스택 사용 (RLModule, Learner)
-- ✅ 커스텀 모델 아키텍처 구현
-- ✅ WandB 통합으로 실험 추적
-- ✅ GPU 가속 학습 지원
-- ✅ 체크포인트 자동 관리
-
-## 🛠️ 설치
-
-### 필수 요구사항
-
-- Python 3.8+
-- CUDA 11.x+ (GPU 사용 시)
-
-### 의존성 설치
-
-```bash
-pip install ray[rllib] torch gymnasium minari opencv-python
-pip install envpool msgpack msgpack-numpy wandb
-```
-
-## 🚀 사용법
-
-### 1️⃣ Breakout (Atari) 파이프라인
-
-#### Step 1: Minari 데이터셋 변환
-
-Minari Atari Breakout 데이터셋을 RLlib 형식으로 변환합니다.
-
-```bash
-python minari_to_rllib.py
-```
-
-**출력**: `docs_rllib_offline_breakout_stacked/breakout-v5/`
-
-**기능**:
-- 4-프레임 스태킹
-- 84×84 그레이스케일 전처리
-- RLlib `SingleAgentEpisode` 형식으로 변환
-
-#### Step 2: BC → PPO 파이프라인 실행
-
-```bash
-python breakout.py \
-  --dataset-dir docs_rllib_offline_breakout_stacked/breakout-v5 \
-  --bc-target 10 \
-  --ppo-target 20 \
-  --seed 1 \
-  --num-env-runners 1 \
-  --num-learners 1 \
-  --max-bc-time 1800 \
-  --max-ppo-time 1800 \
-  --wandb-project breakout-bc-ppo
-```
-
-**주요 파라미터**:
-- `--bc-target`: BC 목표 보상
-- `--ppo-target`: PPO 목표 보상
-- `--max-bc-time`: BC 최대 학습 시간(초)
-- `--max-ppo-time`: PPO 최대 학습 시간(초)
-- `--disable-wandb`: WandB 로깅 비활성화
-
-**모델 아키텍처**:
-- **BC 모델**: CNN 인코더 (32→64→64) + FC(512) + Policy Head
-- **PPO 모델**: BC 모델 + Value Head
-
-### 2️⃣ HalfCheetah 파이프라인
-
-#### Step 1: Expert 정책 학습
-
-```bash
-python halfcheetah_1_expert.py
-```
-
-**출력**: `checkpoints/expert_ppo/halfcheetah_expert_ppo/`
-
-**하이퍼파라미터**:
-- 8 env runners × 32 envs = 256 병렬 환경
-- 4 learners (GPU)
-- 목표 보상: 2000.0
-- 최대 학습 시간: 90분
-
-#### Step 2: Expert 데이터 수집
-
-Expert 정책을 사용하여 고품질 데이터를 수집합니다.
-
-```bash
-python halfcheetah_2_record.py \
-  --checkpoint <EXPERT_CHECKPOINT_PATH> \
-  --reward-threshold 1000.0 \
-  --num-iterations 10 \
-  --episodes-per-iteration 50
-```
-
-**출력**: `docs_rllib_offline_halfcheetah/halfcheetah-v5/`
-
-**주요 파라미터**:
-- `--reward-threshold`: 수집할 에피소드의 최소 보상 (기본값: 1000.0)
-- `--num-iterations`: 평가 반복 횟수
-- `--episodes-per-iteration`: 반복당 에피소드 수
-
-⚠️ **중요**: Step 1에서 생성된 체크포인트 경로를 파일 내 `best_checkpoint` 변수에 설정하세요.
-
-#### Step 3: BC 학습 (선택사항)
-
-수집된 오프라인 데이터로 BC를 학습합니다.
-
-```bash
-python halfcheetah_3_bc.py
-```
-
-**출력**: `checkpoints/bc_halfcheetah/`
-
-**하이퍼파라미터**:
-- 학습 배치 크기: 2048
-- Learning rate: 0.001
-- 목표 보상: 2000.0
-- 최대 timesteps: 500,000
-
-#### Step 4: BC → PPO 파인튜닝
-
-BC로 학습된 정책을 PPO로 파인튜닝합니다.
-
-```bash
-# BC 단계 포함 (자동 실행)
-python halfcheetah_4_finetune.py
-
-# 기존 BC 체크포인트 사용
-python halfcheetah_4_finetune.py \
-  --bc-checkpoint-root <BC_CHECKPOINT_PATH>
-
-# 특정 RLModule 경로 지정
-python halfcheetah_4_finetune.py \
-  --bc-checkpoint <BC_RLMODULE_PATH>
-```
-
-**출력**: `checkpoints/ppo_finetune/`
-
-**주요 옵션**:
-- `--bc-checkpoint`: BC RLModule 전체 경로
-- `--bc-checkpoint-root`: BC 체크포인트 루트 (자동으로 RLModule 경로 찾기)
-- `--skip-bc`: BC 단계 건너뛰기 (기존 체크포인트 필요)
-
-## 📁 프로젝트 구조
-
-```
-.
-├── breakout.py                    # Breakout BC→PPO 통합 파이프라인
-├── minari_to_rllib.py            # Minari 데이터셋 변환 도구
-├── halfcheetah_1_expert.py       # HalfCheetah Expert PPO 학습
-├── halfcheetah_2_record.py       # Expert 데이터 수집
-├── halfcheetah_3_bc.py           # HalfCheetah BC 학습
-├── halfcheetah_4_finetune.py     # HalfCheetah BC→PPO 파인튜닝
-├── checkpoints/                   # 체크포인트 저장 디렉토리
-│   ├── breakout_bc/
-│   ├── breakout_ppo/
-│   ├── expert_ppo/
-│   ├── bc_halfcheetah/
-│   └── ppo_finetune/
-└── docs_rllib_offline_*/         # 오프라인 데이터셋 저장
-```
-
-## 🔧 커스텀 모델 아키텍처
-
-### Breakout
-
-**BreakoutBCModel** (정책 전용):
-```
-Input: (4, 84, 84) stacked frames
-  ↓
-Conv2D(4→32, 8×8, stride=4) + ReLU
-  ↓
-Conv2D(32→64, 4×4, stride=2) + ReLU
-  ↓
-Conv2D(64→64, 3×3, stride=1) + ReLU
-  ↓
-Flatten → FC(512) + ReLU
-  ↓
-Policy Head → Action logits
-```
-
-**BreakoutPPOModel** (정책 + 가치):
-```
-(동일한 인코더)
-  ↓
-Policy Head → Action logits
-Value Head  → State value
-```
-
-### HalfCheetah
-
-**MyBCModel** (정책 전용):
-```
-Input: (17,) continuous observations
-  ↓
-MLP Encoder: [256, 256] (tanh)
-  ↓
-MLP Mean Head: [256] → action_dim
-Log Std: learnable parameter
-  ↓
-Gaussian Distribution
-```
-
-**MyPPOModel** (정책 + 가치):
-```
-(동일한 인코더)
-  ↓
-Mean Head  → action mean
-Log Std    → action std
-Value Head → state value
-```
-
-## 📊 실험 추적 (WandB)
-
-모든 스크립트는 WandB 통합을 지원합니다:
-
-- 학습 곡선 자동 로깅
-- 하이퍼파라미터 추적
-- 체크포인트 저장
-- 평가 메트릭 기록
-
-**WandB 비활성화**:
-```bash
-python breakout.py --disable-wandb
-```
-
-## ⚙️ 하이퍼파라미터
-
-### Breakout PPO (GTX 1080 Ti 최적화)
-
-```python
-lr=0.00025
-gamma=0.99
-lambda_=0.95
-num_epochs=4
-minibatch_size=512        # OOM 방지를 위해 감소
-train_batch_size=2048
-clip_param=0.1
-entropy_coeff=0.01
-```
-
-### HalfCheetah PPO
-
-```python
-lr=0.0003
-gamma=0.99
-lambda_=0.95
-kl_coeff=1.0
-num_epochs=32
-minibatch_size=4096
-train_batch_size=65536
-clip_param=0.2
-```
-
-## 🐛 문제 해결
-
-### CUDA Out of Memory
-
-Breakout에서 GPU 메모리 부족 시:
-```python
-# breakout.py 수정
-minibatch_size=256          # 512에서 감소
-train_batch_size=1024       # 2048에서 감소
-num_envs_per_env_runner=4   # 8에서 감소
-```
-
-### 데이터셋을 찾을 수 없음
-
-오프라인 데이터 경로가 올바른지 확인:
-```bash
-ls docs_rllib_offline_breakout_stacked/breakout-v5/
-ls docs_rllib_offline_halfcheetah/halfcheetah-v5/
-```
-
-### 체크포인트 경로 오류
-
-RLModule 경로 구조:
-```
-<checkpoint_path>/
-  learner_group/
-    learner/
-      rl_module/
-        default_policy/  ← 이 경로를 사용
-```
-
-## 📈 성능 벤치마크
-
-### Breakout
-- **BC 성능**: ~10점 (expert 데이터 의존)
-- **PPO 파인튜닝**: ~20점 목표
-- **학습 시간**: BC 30분 + PPO 30분 (GTX 1080 Ti)
-
-### HalfCheetah
-- **Expert 성능**: ~2000점
-- **BC 성능**: ~1500-1800점
-- **PPO 파인튜닝**: ~2000점+
-- **학습 시간**: Expert 90분 + BC 30분 + PPO 30분
-
-## 📚 참고 자료
-
-- [RLlib Documentation](https://docs.ray.io/en/latest/rllib/)
-- [Minari Dataset](https://minari.farama.org/)
-- [PPO Paper](https://arxiv.org/abs/1707.06347)
-- [Behavioral Cloning](https://arxiv.org/abs/1011.0686)
-
-## 🙏 감사의 말
-
-이 프로젝트는 다음을 사용합니다:
-- Ray RLlib
-- PyTorch
-- Gymnasium
-- Minari
-- EnvPool
-- WandB
-
-## 📝 라이선스
-
-이 프로젝트는 교육 목적으로 제공됩니다.
+# Offline-to-Online RL: BC Pretraining → PPO Fine-tuning
+
+**A full offline-to-online reinforcement learning pipeline on RLlib's new API stack (RLModule /
+Learner), built and measured on MuJoCo HalfCheetah-v5 and Atari Breakout-v5.**
+
+The question is not "which algorithm wins" but **what you trade away by choosing each one**. Pure
+online PPO reaches the highest return but pays for every sample with environment interaction.
+Offline behavioural cloning is fast and predictable but is capped by its data. Initialising PPO
+from a BC policy sits between them — and this repository measures where exactly.
+
+Developed as a team project for a reinforcement learning course. This repository contains the
+implementation and the experiments described below.
+Full report: [`docs/bc2ppo.pdf`](docs/bc2ppo.pdf) (in Korean).
 
 ---
 
-**Made with ❤️ for Reinforcement Learning**
+## Three Strategies, Measured
 
+HalfCheetah-v5, metric `evaluation/env_runners/episode_return_mean`:
+
+| Strategy | Init | Data | Final return | Strength | Cost |
+|---|---|---|---:|---|---|
+| **PPO only** | random | online | **≈ 1800** | highest final return | large sample & compute budget |
+| **Offline BC** | expert data | offline | ≈ −50 … +100 | fast, stable, predictable | cannot approach the expert |
+| **BC → PPO** | BC policy | offline + online | **≈ 500–520** | meaningful return from ~30 min of online training | ceiling below pure PPO |
+
+The BC→PPO curve rises almost linearly from the BC level before flattening, which is the point:
+**BC initialisation removes the early exploration cost**, not the performance ceiling.
+
+### The other axis: time per iteration
+
+| | per-iteration time | behaviour |
+|---|---|---|
+| PPO | **7–14 s** | sawtooth — environment collection and learning are interleaved, so sample count and CPU/GPU scheduling vary |
+| BC | **7–8 s** | nearly flat — offline data only, no environment interaction |
+
+Offline training is not just cheaper here, it is **predictable**. Under a wall-clock or resource
+budget, "offline pretraining + a short online fine-tune" is the practical configuration, and that
+is the conclusion this project supports.
+
+---
+
+## How BC → PPO Works
+
+The transfer is structural rather than a manual weight copy. The PPO module **subclasses the BC
+module** and adds only a value head:
+
+```python
+class MyPPOModel(MyBCModel, ValueFunctionAPI):
+    def setup(self):
+        super().setup()                       # encoder + policy head from BC
+        self.vf = nn.Sequential(...)          # value branch is the only new part
+```
+
+RLlib then loads the trained BC state directly into it:
+
+```python
+rl_module_spec=RLModuleSpec(
+    module_class=MyPPOModel,
+    load_state_path=str(bc_module_path),      # policy parameters carry over
+)
+```
+
+Because the class hierarchy guarantees identical parameter names for the encoder and policy head,
+those tensors load cleanly and only the value function starts from scratch. The same pattern is
+used for Breakout (`BreakoutPPOModel(BreakoutBCModel, ValueFunctionAPI)`), where the shared part
+is a 3-layer CNN encoder plus `FC(512)`.
+
+---
+
+## HalfCheetah-v5
+
+### 1. Expert policy — `halfcheetah_1_expert.py`
+
+PPO from scratch. MLP `[256, 256]` with `tanh`, `vf_share_layers=True`.
+
+| | |
+|---|---|
+| Distribution | 8 EnvRunners × 32 envs = **256 parallel envs**, 4 Learners × 1 GPU |
+| Hyperparameters | `lr=3e-4`, `gamma=0.99`, `lambda=0.95`, `kl_coeff=1.0`, `num_epochs=32`, `clip_param=0.2`, `vf_loss_coeff=0.5`, `grad_clip=0.5` |
+| Batching | `minibatch_size=4096`, `train_batch_size=65536` |
+| Obs filter | `MeanStdFilter` |
+| Stop | return ≥ 2000 or 5400 s |
+
+Result: **≈ 1800** within 90 minutes, plateauing after a fast initial rise. The 2000 target was
+not reached.
+
+### 2. Expert data collection — `halfcheetah_2_record.py`
+
+Runs the expert checkpoint and writes evaluation episodes as Parquet `SingleAgentEpisode` rows.
+
+Episodes are filtered by return: `REWARD_THRESHOLD = 1000.0`. Iterations that fall short are
+logged as skipped and flagged in wandb, so the recorded dataset is biased toward successful
+trajectories. BC's later performance suggests some sub-optimal trajectories still made it through.
+
+### 3. Behavioural cloning — `halfcheetah_3_bc.py`
+
+`BCConfig`, same `[256, 256]` tanh network, `input_read_episodes=True`,
+`train_batch_size_per_learner=2048`, `lr=1e-3`.
+
+Result: starts near **−400**, improves quickly to about −200, then oscillates around 0 with a best
+of roughly **+100**. Far below the ≈1800 expert, but clearly better than random.
+
+Why BC stalls: it optimises action matching, not long-term return, so it inherits every weakness
+of the data and none of the environment's corrective feedback. A plain MLP over a 17-dim
+observation also may not capture the fine structure of the 6-dim continuous action space.
+
+### 4. BC → PPO fine-tuning — `halfcheetah_4_finetune.py`
+
+Loads the BC policy into `MyPPOModel` and continues with the *same* PPO hyperparameters as the
+expert run, stopping at return ≥ 2000 or 1800 s.
+
+Result: begins at the BC level (~0) and climbs to **≈ 500–520** within 30 minutes.
+
+The script runs BC itself or accepts an existing checkpoint:
+
+```bash
+python halfcheetah_4_finetune.py                                  # train BC, then fine-tune
+python halfcheetah_4_finetune.py --bc-checkpoint-root <path>      # reuse a BC checkpoint
+python halfcheetah_4_finetune.py --skip-bc --bc-checkpoint <path> # fine-tune only
+```
+
+---
+
+## Minari → RLlib Conversion
+
+`minari_to_rllib.py` converts `atari/breakout/expert-v0` into RLlib's offline format. Raw Minari
+frames are RGB `LazyFrame`s and cannot be fed to a CNN policy as-is.
+
+```
+Minari episode
+  → np.array(LazyFrame)            # LazyFrame must be materialised before OpenCV touches it
+  → RGB → grayscale, resize 84×84 (INTER_AREA), scale to [0, 1]
+  → 4-frame stack via deque(maxlen=4)   → (4, 84, 84) float32
+  → SingleAgentEpisode
+  → msgpack.packb(ep.get_state(), default=msgpack_numpy.encode)
+  → ray.data → Parquet, 100 episodes per file
+```
+
+Three decisions worth naming:
+
+- **Channel-first `(4, 84, 84)`, not RLlib's `(84, 84, 4)`.** The convention differs from the
+  PyTorch CNN layout, and the policies here are PyTorch, so the transpose happens once during
+  conversion rather than on every forward pass.
+- **Reward clipping is available but off by default.** `[-1, 1]` clipping is standard for Atari
+  PPO, but clipping at conversion time would bake it into the dataset; the original reward
+  distribution is preserved and clipping left to the training side.
+- **100 episodes per Parquet file.** Ray Data can then load a subset instead of the whole dataset.
+
+---
+
+## Breakout-v5: Current Status
+
+Environment is `Breakout-v5` through **envpool** with a Gymnasium wrapper. Models are
+`BreakoutBCModel` (Conv 32→64→64, `FC(512)`, policy head) and `BreakoutPPOModel` (same encoder +
+value head).
+
+| Stage | Return |
+|---|---:|
+| Offline BC (`lr=5e-4`, `train_batch_size_per_learner=2048`) | ≈ 0.2 – 0.45, best ≈ **0.47**, 2.0–3.5 s/iter |
+| BC → PPO fine-tune (`lr=2.5e-4`, `num_epochs=4`, `entropy_coeff=0.01`) | best ≈ **0.09**, with segments that decline |
+
+**Fine-tuning did not transfer here the way it did on HalfCheetah.** The conversion pipeline and
+the envpool/RLModule structure work; the learning setup does not yet. Diagnosis from the report:
+
+1. **The BC policy never reaches reward-triggering states.** Starting quality is 0.00–0.02, so PPO
+   has no foothold to explore from.
+2. **Sparse reward.** With a weak initial policy, PPO finds almost no reward signal, exploration
+   becomes inefficient, and the policy can collapse.
+3. **CNN capacity mismatch.** The generic CNN may not represent the visual distribution of Atari
+   expert data.
+4. **Missing Atari-standard configuration.** Neither reward clipping nor episodic life is applied,
+   both of which normally stabilise Atari PPO convergence.
+
+Planned next steps:
+
+- Enable `[-1, 1]` reward clipping; lower PPO `lr` from 2.5e-4 to 1e-4 – 5e-5.
+- Replace the generic CNN with **Nature-CNN** (Mnih et al., 2015) or **IMPALA-CNN**
+  (Espeholt et al., 2018).
+- Add standard Atari preprocessing: frame skip, no-op start, revised grayscale normalisation.
+- Move beyond plain BC to value-based offline RL — **IQL** or **CQL** — which handle
+  out-of-distribution actions conservatively and use expert data more effectively under sparse
+  reward.
+- Compare **BC initialisation against random initialisation** and analyse convergence speed and
+  final performance from a sample-efficiency standpoint.
+- Explore reward clipping, data augmentation (frame skip, no-op start) and episode-length
+  truncation as separate factors.
+
+The contrast with HalfCheetah is the useful result: **BC initialisation helps when the initial
+policy already reaches rewarded states, and does little when it does not.** Dense-reward
+low-dimensional control and sparse-reward pixel input are not the same problem for this technique.
+
+---
+
+## Environment
+
+| | |
+|---|---|
+| Python | 3.10.19 |
+| Ray / RLlib | 2.50.1 |
+| Gymnasium / MuJoCo | 1.2.1 / 3.3.7 |
+| PyTorch / NumPy | 2.4.1 / 2.2.6 |
+| envpool / ale-py / Minari | 0.8.4 / 0.8.1 / 0.5.3 |
+| msgpack / msgpack-numpy / OpenCV | 1.1.2 / 0.4.8 / 4.11.0.86 |
+| CUDA / cuDNN | 12.1 / 9.1.0.70 |
+| GPUs | multi-GPU (HalfCheetah used 4 learners × 1 GPU) |
+
+```bash
+pip install "ray[rllib]" torch gymnasium minari opencv-python
+pip install envpool msgpack msgpack-numpy wandb
+```
+
+---
+
+## Usage
+
+```bash
+# ---- HalfCheetah ----
+python halfcheetah_1_expert.py                       # → checkpoints/expert_ppo/
+python halfcheetah_2_record.py \
+  --checkpoint <EXPERT_CHECKPOINT> \
+  --reward-threshold 1000.0 --num-iterations 10 --episodes-per-iteration 50
+python halfcheetah_3_bc.py                           # → checkpoints/bc_halfcheetah/
+python halfcheetah_4_finetune.py                     # → checkpoints/ppo_finetune/
+
+# ---- Breakout ----
+python minari_to_rllib.py                            # → docs_rllib_offline_breakout_stacked/
+python breakout.py \
+  --dataset-dir docs_rllib_offline_breakout_stacked/breakout-v5 \
+  --bc-target 10 --ppo-target 20 --seed 1 \
+  --max-bc-time 1800 --max-ppo-time 1800 \
+  --wandb-project breakout-bc-ppo
+```
+
+Add `--disable-wandb` to any script to turn off logging.
+
+Breakout PPO batch sizes are tuned down for an 11 GB GPU (`minibatch_size=512`,
+`train_batch_size=2048`, 2 EnvRunners × 8 envs). Reduce further on smaller cards.
+
+RLModule checkpoints are nested; the path BC→PPO transfer needs is:
+
+```
+<checkpoint>/learner_group/learner/rl_module/default_policy/
+```
+
+---
+
+## Limitations
+
+- **BC cannot reach expert performance.** Without online feedback it has no way to optimise the
+  long-term reward structure it is imitating.
+- **BC→PPO's ceiling stays below pure PPO.** ≈500 against ≈1800 on HalfCheetah. Treating "reproduce
+  expert-level performance" as the goal would require considerably more training time and
+  hyperparameter search.
+- **Pure PPO's cost is the trade.** It reaches the highest return but needs a large sample and
+  compute budget, which is the reason the other two strategies exist.
+- **The expert stopped at ≈1800, short of its 2000 target.**
+- **The recorded dataset likely still contains sub-optimal trajectories.** It was designed around a
+  return ≥ 1000 filter to bias toward successful episodes, but the BC results suggest some
+  sub-optimal trajectories passed through.
+- **Breakout BC returns of 0.2–0.4 are not sufficient** for the environment, and further
+  hyperparameter tuning is required.
+- **Breakout model and training settings may differ from the CleanRL reference.** CNN structure,
+  learning rate, batch size and frame-stacking method are all candidates.
+
+---
+
+## Repository Structure
+
+```
+.
+├── halfcheetah_1_expert.py     # PPO expert policy (256 parallel envs, 4 learners)
+├── halfcheetah_2_record.py     # expert rollouts → Parquet, filtered by return ≥ 1000
+├── halfcheetah_3_bc.py         # offline BC on the recorded data
+├── halfcheetah_4_finetune.py   # MyBCModel / MyPPOModel, BC → PPO fine-tuning
+├── minari_to_rllib.py          # Minari Atari → SingleAgentEpisode Parquet
+├── breakout.py                 # BreakoutBCModel / BreakoutPPOModel, BC → PPO in one run
+├── docs/bc2ppo.pdf             # full project report (Korean)
+├── checkpoints/                # expert_ppo, bc_halfcheetah, ppo_finetune, breakout_bc, breakout_ppo
+└── docs_rllib_offline_*/       # converted offline datasets
+```
+
+---
+
+## References
+
+- [Ray RLlib](https://github.com/ray-project/ray/tree/master/rllib) — new API stack (RLModule, Learner, EnvRunner)
+- [Minari](https://minari.farama.org/datasets/atari/breakout/expert-v0/) — `atari/breakout/expert-v0`
+- [envpool](https://github.com/sail-sg/envpool) — parallel Atari execution
+- [CleanRL](https://github.com/vwxyzjn/cleanrl) — reference Breakout PPO implementation
+- Schulman et al., *Proximal Policy Optimization Algorithms*, [arXiv:1707.06347](https://arxiv.org/abs/1707.06347)
+- Mnih et al., *Human-level control through deep reinforcement learning*, Nature 2015 — Nature-CNN
+- Espeholt et al., *IMPALA*, [arXiv:1802.01561](https://arxiv.org/abs/1802.01561) — IMPALA-CNN
