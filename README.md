@@ -19,11 +19,11 @@ HalfCheetah-v5, metric `evaluation/env_runners/episode_return_mean`:
 | Strategy | Init | Data | Final return | Strength | Cost |
 |---|---|---|---:|---|---|
 | **PPO only** | random | online | **≈ 1800** | highest final return | large sample & compute budget |
-| **Offline BC** | expert data | offline | ≈ −50 … +100 | fast, stable, predictable | cannot approach the expert |
-| **BC → PPO** | BC policy | offline + online | **≈ 500–520** | meaningful return from ~30 min of online training | ceiling below pure PPO |
+| **Offline BC** | expert data | offline | ≈ −50 … +100 | fast, stable, predictable | did not approach the expert here |
+| **BC → PPO** | BC policy | offline + online | **≈ 500–520** | meaningful return from ~30 min of online training | below pure PPO here |
 
-The BC→PPO curve rises almost linearly from the BC level before flattening, which is the point:
-**BC initialisation removes the early exploration cost**, not the performance ceiling.
+The BC→PPO curve rises almost linearly from the BC level before flattening, which the report
+reads as BC initialisation lowering the early exploration cost.
 
 ### The other axis: time per iteration
 
@@ -58,8 +58,9 @@ rl_module_spec=RLModuleSpec(
 )
 ```
 
-Because the class hierarchy guarantees identical parameter names for the encoder and policy head,
-those tensors load cleanly and only the value function starts from scratch. The same pattern is
+The class hierarchy keeps the encoder and policy-head parameter names identical, so those tensors
+load and only the value function starts from scratch. The report notes this follows the structure
+of RLlib's official example, reconstructed for HalfCheetah. The same pattern is
 used for Breakout (`BreakoutPPOModel(BreakoutBCModel, ValueFunctionAPI)`), where the shared part
 is a 3-layer CNN encoder plus `FC(512)`.
 
@@ -122,7 +123,7 @@ python halfcheetah_4_finetune.py --skip-bc --bc-checkpoint <path> # fine-tune on
 ## Minari → RLlib Conversion
 
 `minari_to_rllib.py` converts `atari/breakout/expert-v0` into RLlib's offline format. Raw Minari
-frames are RGB `LazyFrame`s and cannot be fed to a CNN policy as-is.
+frames are RGB `LazyFrame`s, which is not the form the CNN policy consumes.
 
 ```
 Minari episode
@@ -158,16 +159,17 @@ value head).
 | BC → PPO fine-tune (`lr=2.5e-4`, `num_epochs=4`, `entropy_coeff=0.01`) | best ≈ **0.09**, with segments that decline |
 
 **Fine-tuning did not transfer here the way it did on HalfCheetah.** The conversion pipeline and
-the envpool/RLModule structure work; the learning setup does not yet. Diagnosis from the report:
+the envpool/RLModule structure are in place; the learning setup has not been resolved.
+Possible causes listed in the report:
 
-1. **The BC policy never reaches reward-triggering states.** Starting quality is 0.00–0.02, so PPO
-   has no foothold to explore from.
+1. **The BC policy may rarely reach reward-triggering states.** Starting quality is 0.00–0.02,
+   leaving PPO little to explore from.
 2. **Sparse reward.** With a weak initial policy, PPO finds almost no reward signal, exploration
    becomes inefficient, and the policy can collapse.
 3. **CNN capacity mismatch.** The generic CNN may not represent the visual distribution of Atari
    expert data.
 4. **Missing Atari-standard configuration.** Neither reward clipping nor episodic life is applied,
-   both of which normally stabilise Atari PPO convergence.
+   both standard settings for Atari PPO.
 
 Planned next steps:
 
@@ -183,9 +185,8 @@ Planned next steps:
 - Explore reward clipping, data augmentation (frame skip, no-op start) and episode-length
   truncation as separate factors.
 
-The contrast with HalfCheetah is the useful result: **BC initialisation helps when the initial
-policy already reaches rewarded states, and does little when it does not.** Dense-reward
-low-dimensional control and sparse-reward pixel input are not the same problem for this technique.
+The report notes that Breakout differs fundamentally from the continuous-control setting of
+HalfCheetah, and that the two results should be read in that light.
 
 ---
 
@@ -244,21 +245,19 @@ RLModule checkpoints are nested; the path BC→PPO transfer needs is:
 
 ## Limitations
 
-- **BC cannot reach expert performance.** Without online feedback it has no way to optimise the
-  long-term reward structure it is imitating.
-- **BC→PPO's ceiling stays below pure PPO.** ≈500 against ≈1800 on HalfCheetah. Treating "reproduce
-  expert-level performance" as the goal would require considerably more training time and
-  hyperparameter search.
-- **Pure PPO's cost is the trade.** It reaches the highest return but needs a large sample and
-  compute budget, which is the reason the other two strategies exist.
+- **BC did not approach expert performance in these runs** (≈−50…+100 against ≈1800). The report
+  attributes this to BC not optimising the long-term reward structure directly.
+- **BC→PPO reached ≈500 against pure PPO's ≈1800.** The report notes that targeting expert-level
+  performance would require more training time and hyperparameter search.
 - **The expert stopped at ≈1800, short of its 2000 target.**
-- **The recorded dataset likely still contains sub-optimal trajectories.** It was designed around a
-  return ≥ 1000 filter to bias toward successful episodes, but the BC results suggest some
-  sub-optimal trajectories passed through.
-- **Breakout BC returns of 0.2–0.4 are not sufficient** for the environment, and further
-  hyperparameter tuning is required.
-- **Breakout model and training settings may differ from the CleanRL reference.** CNN structure,
-  learning rate, batch size and frame-stacking method are all candidates.
+- **The recorded dataset may still contain sub-optimal trajectories.** It was filtered at return
+  ≥ 1000, but the report infers from the BC results that some passed through.
+- **Breakout BC returns of 0.2–0.4 were judged insufficient** for the environment, with further
+  hyperparameter tuning noted as needed.
+- **Breakout model and training settings may differ from the CleanRL reference** — CNN structure,
+  learning rate, batch size and frame-stacking method are all listed as candidates.
+- **No alternative model architectures were tested.** The CNN replacements listed above are
+  planned, not evaluated.
 
 ---
 
