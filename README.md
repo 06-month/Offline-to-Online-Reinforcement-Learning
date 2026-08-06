@@ -3,10 +3,8 @@
 **A full offline-to-online reinforcement learning pipeline on RLlib's new API stack (RLModule /
 Learner), built and measured on MuJoCo HalfCheetah-v5 and Atari Breakout-v5.**
 
-The question is not "which algorithm wins" but **what you trade away by choosing each one**. Pure
-online PPO reaches the highest return but pays for every sample with environment interaction.
-Offline behavioural cloning is fast and predictable but is capped by its data. Initialising PPO
-from a BC policy sits between them — and this repository measures where exactly.
+Three strategies are implemented and compared: online PPO, offline behavioural cloning, and PPO
+fine-tuned from a BC policy.
 
 Developed as a team project for a reinforcement learning course. This repository contains the
 implementation and the experiments described below.
@@ -34,9 +32,8 @@ The BC→PPO curve rises almost linearly from the BC level before flattening, wh
 | PPO | **7–14 s** | sawtooth — environment collection and learning are interleaved, so sample count and CPU/GPU scheduling vary |
 | BC | **7–8 s** | nearly flat — offline data only, no environment interaction |
 
-Offline training is not just cheaper here, it is **predictable**. Under a wall-clock or resource
-budget, "offline pretraining + a short online fine-tune" is the practical configuration, and that
-is the conclusion this project supports.
+Under a wall-clock or resource budget, offline pretraining plus a short online fine-tune is the
+practical configuration — the conclusion the report draws from this comparison.
 
 ---
 
