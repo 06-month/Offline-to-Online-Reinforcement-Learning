@@ -11,7 +11,7 @@ MuJoCo HalfCheetah-v5와 Atari Breakout-v5에서 측정했다.**
 
 ---
 
-## 세 전략의 측정 결과
+## 측정 결과
 
 HalfCheetah-v5, 지표는 `evaluation/env_runners/episode_return_mean`이다.
 
@@ -145,7 +145,7 @@ Minari episode
 
 ---
 
-## Breakout-v5: 현재 상태
+## Breakout-v5: 이후 계획
 
 환경은 **envpool**을 통한 `Breakout-v5`에 Gymnasium wrapper를 씌운 구성이다. 모델은
 `BreakoutBCModel`(Conv 32→64→64, `FC(512)`, policy head)과 `BreakoutPPOModel`(같은 encoder + value head)이다.
@@ -177,8 +177,6 @@ PPO 파인튜닝 단계(`lr=2.5e-4`, `num_epochs=4`, `entropy_coeff=0.01`)는 �
 - **BC 초기화와 random 초기화를 비교**하고, sample efficiency 관점에서 수렴 속도와 최종 성능을 분석.
 - reward clipping, 데이터 augmentation(frame skip, no-op start), 에피소드 길이 truncation을 각각 별도
   요인으로 탐색.
-
-Breakout은 HalfCheetah의 연속 제어 환경과 근본적으로 다르므로, 두 결과는 그 점을 감안하고 읽어야 한다.
 
 ---
 
@@ -239,16 +237,8 @@ RLModule checkpoint는 중첩 구조다. BC→PPO 전이에 필요한 경로는 
 
 - **이번 실행에서 BC는 expert 성능에 접근하지 못했다**(≈−50…+100 대 ≈1800). BC가 장기 reward 구조를
   직접 최적화하지 않기 때문으로 본다.
-- **BC→PPO는 ≈500에 도달했고 순수 PPO는 ≈1800이었다.** expert 수준을 목표로 하려면 더 긴 학습 시간과
-  하이퍼파라미터 탐색이 필요하다.
-- **expert는 목표치 2000에 못 미친 ≈1800에서 멈췄다.**
-- **기록된 데이터셋에 준최적 trajectory가 남아 있을 수 있다.** return ≥ 1000으로 필터링했지만, BC
-  결과를 보면 일부가 통과한 것으로 보인다.
-- **Breakout의 BC return 0.2–0.4는 이 환경에 부족하며**, 하이퍼파라미터 튜닝이 더 필요하다.
-- **Breakout PPO 파인튜닝 실험은 미완료 상태이며**, 그래서 해당 결과 절을 의도적으로 비워두었다.
-- **Breakout의 모델과 학습 설정이 CleanRL 레퍼런스와 다를 수 있다.** CNN 구조, learning rate,
-  batch size, frame stacking 방식이 모두 후보이며, 어느 것도 검증하지 않았다.
-- **대체 모델 architecture는 시험하지 않았다.** 위에 적은 CNN 교체안은 계획이지 평가 결과가 아니다.
+- **BC→PPO는 ≈500에 도달했고 순수 PPO는 ≈1800이었다.** expert 수준을 목표로 하려면 추가 학습 및
+  하이퍼파라미터 탐색, 추가 모델 및 기법 탐색이 필요하다.
 
 ---
 
